@@ -1,0 +1,52 @@
+import sys
+import qrcode
+from xrpl.clients import JsonRpcClient
+from xrpl.models.requests import AccountInfo, AccountLines
+
+# XRPL client
+JSON_RPC_URL = "https://s1.ripple.com:51234/"
+client = JsonRpcClient(JSON_RPC_URL)
+
+def get_balances(address: str):
+    # XRP balance ophalen
+    acct_info = AccountInfo(
+        account=address,
+        ledger_index="validated",
+        strict=True
+    )
+    response = client.request(acct_info)
+
+    if "account_data" not in response.result:
+        print("❌ Account niet gevonden of nog niet geactiveerd.")
+        return
+
+    xrp_balance = int(response.result["account_data"]["Balance"]) / 1_000_000
+    print("\n---")
+    print(f"✅ Account: {address}")
+    print(f"   XRP Balance: {xrp_balance} XRP")
+
+    # Token balances (XMF e.d.) ophalen
+    acct_lines = AccountLines(account=address, ledger_index="validated")
+    lines_response = client.request(acct_lines)
+
+    if lines_response.result.get("lines"):
+        print("   Token Balances:")
+        for line in lines_response.result["lines"]:
+            currency = line["currency"]
+            balance = line["balance"]
+            issuer = line["account"]
+            print(f"   - {balance} {currency} (issuer: {issuer})")
+    else:
+        print("   Geen tokens gevonden.")
+
+    # QR-code genereren
+    qr = qrcode.make(address)
+    filename = f"qr_codes/{address}.png"
+    qr.save(filename)
+    print(f"   📷 QR-code opgeslagen als {filename}")
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print("Gebruik: python balance_and_qr.py <wallet_address>")
+    else:
+        get_balances(sys.argv[1])
